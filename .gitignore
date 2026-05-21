@@ -1,0 +1,20 @@
+# IDE / editor
+.idea/
+.vscode/
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+hexstrike-env/
+venv/
+.venv/
+env/
+
+# Local, machine-specific runtime config — never commit absolute paths
+*.local.json
+hexstrike-ai-mcp.local.json
