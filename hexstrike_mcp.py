@@ -4582,7 +4582,7 @@ def setup_mcp_server(hexstrike_client: HexStrikeClient) -> FastMCP:
 ├─ Commands Executed: {stats['commands_executed']}
 └─ Success Rate: {stats['success_rate']}
 """,
-                "timestamp": telemetry_result.get("timestamp", "")
+                "timestamp": telemetry_result.get("timestamp") or datetime.now().isoformat()
             }
         else:
             logger.error("❌ Failed to retrieve system metrics")
