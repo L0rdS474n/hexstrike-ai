@@ -18,3 +18,16 @@ env/
 # Local, machine-specific runtime config — never commit absolute paths
 *.local.json
 hexstrike-ai-mcp.local.json
+
+# Claude Code and AI assistant project data — never commit
+.claude/
+.continue/
+.aider/
+.cursor/
+.copilot/
+.remember/
+
+# Runtime / process management
+*.pid
+*.log
+logs/
