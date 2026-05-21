@@ -5703,42 +5703,105 @@ class ProcessManager:
     STRIKETHROUGH = '\033[9m'
 
 class PythonEnvironmentManager:
-    """Manage Python virtual environments and dependencies"""
+    """Manage Python packages inside the dedicated conda env 'hexstrike'."""
 
-    def __init__(self, base_dir: str = "/tmp/hexstrike_envs"):
-        self.base_dir = Path(base_dir)
-        self.base_dir.mkdir(exist_ok=True)
+    CONDA_ENV = "hexstrike"
 
-    def create_venv(self, env_name: str) -> Path:
-        """Create a new virtual environment"""
-        env_path = self.base_dir / env_name
+    def __init__(self):
+        self._conda_base: Optional[str] = None
+
+    def _get_conda_base(self) -> Optional[str]:
+        if self._conda_base:
+            return self._conda_base
+        try:
+            r = subprocess.run(["conda", "info", "--base"],
+                               capture_output=True, text=True, timeout=10)
+            if r.returncode == 0:
+                self._conda_base = r.stdout.strip()
+                return self._conda_base
+        except Exception:
+            pass
+        for candidate in [
+            Path.home() / "miniforge3",
+            Path.home() / "miniconda3",
+            Path.home() / "anaconda3",
+            Path.home() / "mambaforge",
+            Path("/opt/conda"),
+        ]:
+            if (candidate / "envs" / self.CONDA_ENV).exists():
+                self._conda_base = str(candidate)
+                return self._conda_base
+        return None
+
+    def _env_python(self) -> Optional[Path]:
+        base = self._get_conda_base()
+        if not base:
+            return None
+        p = Path(base) / "envs" / self.CONDA_ENV / "bin" / "python3"
+        return p if p.exists() else None
+
+    def create_venv(self, env_name: str = CONDA_ENV) -> Optional[Path]:
+        """Ensure the hexstrike conda env exists; create it if missing."""
+        base = self._get_conda_base()
+        if not base:
+            logger.error("❌ conda not found — cannot manage hexstrike env")
+            return None
+        env_path = Path(base) / "envs" / self.CONDA_ENV
         if not env_path.exists():
-            logger.info(f"🐍 Creating virtual environment: {env_name}")
-            venv.create(env_path, with_pip=True)
+            logger.info(f"🐍 Creating conda env '{self.CONDA_ENV}' (Python 3.12)")
+            try:
+                subprocess.run(
+                    ["conda", "create", "-n", self.CONDA_ENV, "python=3.12", "-y", "-c", "conda-forge"],
+                    check=True, timeout=300,
+                )
+            except Exception as e:
+                logger.error(f"💥 Failed to create conda env: {e}")
+                return None
         return env_path
 
     def install_package(self, env_name: str, package: str) -> bool:
-        """Install a package in the specified environment"""
-        env_path = self.create_venv(env_name)
-        pip_path = env_path / "bin" / "pip"
-
+        """Install a package into the hexstrike conda env (conda-first, pip fallback)."""
+        if not self.create_venv():
+            return False
+        logger.info(f"📦 Installing {package} into conda env '{self.CONDA_ENV}' (conda-forge)...")
         try:
-            result = subprocess.run([str(pip_path), "install", package],
-                                  capture_output=True, text=True, timeout=300)
-            if result.returncode == 0:
-                logger.info(f"📦 Installed package {package} in {env_name}")
+            r = subprocess.run(
+                ["conda", "install", "-n", self.CONDA_ENV, "-c", "conda-forge", package, "-y"],
+                capture_output=True, text=True, timeout=300,
+            )
+            if r.returncode == 0:
+                logger.info(f"📦 conda installed {package}")
                 return True
-            else:
-                logger.error(f"❌ Failed to install {package}: {result.stderr}")
-                return False
+        except Exception as e:
+            logger.warning(f"⚠️  conda install failed ({e}), trying pip...")
+
+        # pip fallback — never global, always in the conda env
+        python = self._env_python()
+        if not python:
+            logger.error("❌ hexstrike conda env python not found")
+            return False
+        try:
+            r = subprocess.run(
+                [str(python), "-m", "pip", "install", package],
+                capture_output=True, text=True, timeout=300,
+            )
+            if r.returncode == 0:
+                logger.info(f"📦 pip installed {package} into hexstrike env")
+                return True
+            logger.error(f"❌ pip install failed: {r.stderr}")
+            return False
         except Exception as e:
             logger.error(f"💥 Error installing package {package}: {e}")
             return False
 
-    def get_python_path(self, env_name: str) -> str:
-        """Get Python executable path for environment"""
-        env_path = self.create_venv(env_name)
-        return str(env_path / "bin" / "python")
+    def get_python_path(self, env_name: str = CONDA_ENV) -> str:
+        """Return the Python executable path for the hexstrike conda env."""
+        python = self._env_python()
+        if python:
+            return str(python)
+        # Last resort: bare python3 (avoids crash, but should not happen normally)
+        logger.warning("⚠️  hexstrike conda env python not found, falling back to system python3")
+        return "python3"
 
 # Global environment manager
 env_manager = PythonEnvironmentManager()

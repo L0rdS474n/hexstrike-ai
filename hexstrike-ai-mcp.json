@@ -1,12 +1,8 @@
 {
+  "_comment": "TEMPLATE — copy to hexstrike-ai-mcp.local.json and replace /path/to/hexstrike-ai with your actual repo path.",
   "mcpServers": {
     "hexstrike-ai": {
-      "command": "python3",
-      "args": [
-        "/path/hexstrike_mcp.py",
-        "--server",
-        "http://IPADDRESS:8888"
-      ],
+      "command": "/path/to/hexstrike-ai/scripts/start-hexstrike-mcp.sh",
       "description": "HexStrike AI v6.0 - Advanced Cybersecurity Automation Platform. Turn off alwaysAllow if you dont want autonomous execution!",
       "timeout": 300,
       "alwaysAllow": []
