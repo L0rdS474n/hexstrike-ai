@@ -3489,6 +3489,137 @@ class CTFWorkflowManager:
             {"step": "flag_verification", "description": "Verify flag format and correctness"}
         ])
 
+class ToolResolver:
+    """Resolve tool command strings to their actual paths on this system.
+
+    Each tool entry in CTFToolManager.tool_commands is probed once on first
+    use. Candidates are tried in order; the first one whose executable exists
+    (via shutil.which or os.path.exists) wins. Unavailable tools get the
+    _UNAVAILABLE_ sentinel so get_tool_command can produce a clean error.
+    """
+
+    _UNAVAILABLE = "_UNAVAILABLE_"
+
+    # Per-tool candidate lists: list of (command_template, path_to_probe).
+    # path_to_probe may be an absolute path string or None (use which on cmd[0]).
+    # command_template may contain {p} which is replaced by the resolved path.
+    _CANDIDATES: Dict[str, List[tuple]] = {
+        "gdb-peda": [
+            ("gdb -ex 'source {p}'", p) for p in [
+                "/usr/share/peda/peda.py",
+                str(Path.home() / ".local/share/peda/peda.py"),
+                str(Path.home() / ".peda/peda.py"),
+                "/opt/peda/peda.py",
+            ]
+        ],
+        "gdb-gef": [
+            ("gdb -ex 'source {p}'", p) for p in [
+                "/usr/share/gef/gef.py",
+                str(Path.home() / ".local/share/gef/gef.py"),
+                str(Path.home() / ".gef/gef.py"),
+                "/opt/gef/gef.py",
+            ]
+        ],
+        "gdb-pwngdb": [
+            ("gdb -ex 'source {p}'", p) for p in [
+                "/usr/share/Pwngdb/pwngdb.py",
+                "/opt/Pwngdb/pwngdb.py",
+            ]
+        ],
+        "volatility3": [
+            ("vol3 -f", None),
+            ("vol -f", None),
+            ("python3 /opt/volatility3/vol.py -f", "/opt/volatility3/vol.py"),
+        ],
+        "jwt-tool": [
+            ("jwt_tool", None),
+            ("python3 /opt/jwt_tool/jwt_tool.py", "/opt/jwt_tool/jwt_tool.py"),
+            ("python3 {p}", str(Path.home() / ".local/bin/jwt_tool")),
+        ],
+        "burpsuite": [
+            ("/usr/bin/burpsuite", "/usr/bin/burpsuite"),
+            ("burpsuite", None),
+            ("java -jar /opt/burpsuite/burpsuite_community.jar", "/opt/burpsuite/burpsuite_community.jar"),
+            ("java -jar /opt/burpsuite/burpsuite.jar", "/opt/burpsuite/burpsuite.jar"),
+        ],
+        "stegsolve": [
+            ("stegsolve", None),
+            ("java -jar /opt/stegsolve/stegsolve.jar", "/opt/stegsolve/stegsolve.jar"),
+            ("java -jar {p}", str(Path.home() / "tools/stegsolve.jar")),
+        ],
+        "libc-database": [
+            ("libc-database", None),
+            ("python3 /opt/libc-database/find.py", "/opt/libc-database/find.py"),
+        ],
+        "factordb": [
+            ("factordb", None),
+            ("python3 /opt/factordb/factordb.py", "/opt/factordb/factordb.py"),
+        ],
+        "rsatool": [
+            ("rsatool", None),
+            ("python3 /opt/rsatool/rsatool.py", "/opt/rsatool/rsatool.py"),
+        ],
+        # esoteric interpreters — only exist if manually installed
+        "cipher-identifier": [("python3 /opt/cipher-identifier/cipher_identifier.py", "/opt/cipher-identifier/cipher_identifier.py")],
+        "frequency-analysis": [("python3 /opt/frequency-analysis/freq_analysis.py", "/opt/frequency-analysis/freq_analysis.py")],
+        "substitution-solver": [("python3 /opt/substitution-solver/solve.py", "/opt/substitution-solver/solve.py")],
+        "vigenere-solver":     [("python3 /opt/vigenere-solver/vigenere.py", "/opt/vigenere-solver/vigenere.py")],
+        "spectrum-analyzer":   [("python3 /opt/spectrum-analyzer/analyze.py", "/opt/spectrum-analyzer/analyze.py")],
+        "brainfuck": [("bf", None), ("python3 /opt/brainfuck/bf.py", "/opt/brainfuck/bf.py")],
+        "whitespace": [("wspace", None), ("python3 /opt/whitespace/ws.py", "/opt/whitespace/ws.py")],
+        "piet":      [("piet", None), ("python3 /opt/piet/piet.py", "/opt/piet/piet.py")],
+        "malbolge":  [("python3 /opt/malbolge/malbolge.py", "/opt/malbolge/malbolge.py")],
+        "ook":       [("python3 /opt/ook/ook.py", "/opt/ook/ook.py")],
+        "websocket-king": [("python3 /opt/websocket-king/ws_test.py", "/opt/websocket-king/ws_test.py")],
+        "mobsf":     [("python3 /opt/mobsf/manage.py", "/opt/mobsf/manage.py")],
+        # Windows-only — unavailable on Linux
+        "networkminer": [],
+    }
+
+    def __init__(self) -> None:
+        self._cache: Dict[str, str] = {}
+
+    def resolve(self, tool_name: str, fallback_cmd: str) -> str:
+        """Return the best available command for tool_name.
+
+        Uses fallback_cmd when the tool name is not in _CANDIDATES (i.e. a
+        standard PATH-based tool). Returns _UNAVAILABLE_ if nothing resolves.
+        """
+        if tool_name in self._cache:
+            return self._cache[tool_name]
+        result = self._probe(tool_name, fallback_cmd)
+        self._cache[tool_name] = result
+        return result
+
+    def is_available(self, tool_name: str, fallback_cmd: str = "") -> bool:
+        return self.resolve(tool_name, fallback_cmd) != self._UNAVAILABLE
+
+    def _probe(self, tool_name: str, fallback_cmd: str) -> str:
+        candidates = self._CANDIDATES.get(tool_name)
+
+        if candidates is not None:
+            # Use the explicit candidate list for this tool
+            for cmd_tmpl, path_probe in candidates:
+                if path_probe is None:
+                    # Probe via which(first token of cmd_tmpl)
+                    binary = cmd_tmpl.split()[0]
+                    if shutil.which(binary):
+                        return cmd_tmpl
+                elif os.path.exists(path_probe):
+                    return cmd_tmpl.replace("{p}", path_probe)
+            return self._UNAVAILABLE
+
+        # Generic: check if the first token of fallback_cmd is in PATH
+        if fallback_cmd:
+            first_token = fallback_cmd.split()[0]
+            if shutil.which(first_token):
+                return fallback_cmd
+        return self._UNAVAILABLE
+
+
+tool_resolver = ToolResolver()
+
+
 class CTFToolManager:
     """Advanced tool manager for CTF challenges with comprehensive tool arsenal"""
 
@@ -3700,7 +3831,10 @@ class CTFToolManager:
 
     def get_tool_command(self, tool: str, target: str, additional_args: str = "") -> str:
         """Get optimized command for CTF tool with intelligent parameter selection"""
-        base_command = self.tool_commands.get(tool, tool)
+        raw = self.tool_commands.get(tool, tool)
+        base_command = tool_resolver.resolve(tool, raw)
+        if base_command == ToolResolver._UNAVAILABLE:
+            return f"echo 'Tool not available on this system: {tool}' && false"
 
         # Add intelligent parameter optimization based on tool type
         if tool in ["hashcat", "john"]:
@@ -9134,7 +9268,7 @@ def health_check():
     ]
 
     exploitation_tools = [
-        "metasploit", "exploit-db", "searchsploit"
+        "msfconsole", "msfvenom", "searchsploit"
     ]
 
     api_tools = [
