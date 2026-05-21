@@ -3621,6 +3621,31 @@ class ToolResolver:
 tool_resolver = ToolResolver()
 
 
+def tool_unavailable_response(tool_name: str):
+    """Return the canonical HTTP 200 envelope for a tool that ToolResolver reports unavailable.
+
+    Uses return_code 127 (POSIX 'command not found') to distinguish from permission errors (1)
+    and executor exceptions (-1).
+
+    Returns a (body_dict, status_code) tuple. Flask auto-serialises a dict return value
+    from a route handler to a JSON response, so this is equivalent to jsonify() at the
+    HTTP boundary while remaining a plain dict that is inspectable without an active
+    application context.
+    """
+    return {
+        "success": False,
+        "error": f"Tool '{tool_name}' is not available on this system",
+        "stdout": "",
+        "stderr": (
+            f"Tool '{tool_name}' could not be resolved via ToolResolver "
+            "(not found in PATH or candidate paths)."
+        ),
+        "return_code": 127,
+        "partial_results": False,
+        "timestamp": datetime.now().isoformat(),
+    }, 200
+
+
 class CTFToolManager:
     """Advanced tool manager for CTF challenges with comprehensive tool arsenal"""
 
@@ -7202,7 +7227,7 @@ class EnhancedCommandExecutor:
                 if line.strip():
                     logger.info(line)
 
-            return {
+            result = {
                 "stdout": self.stdout_data,
                 "stderr": self.stderr_data,
                 "return_code": self.return_code,
@@ -7212,6 +7237,16 @@ class EnhancedCommandExecutor:
                 "execution_time": self.end_time - self.start_time if self.end_time else 0,
                 "timestamp": datetime.now().isoformat()
             }
+            # Failure path (non-zero return code OR timeout): attach an "error" key.
+            # Success path omits "error" entirely. The timeout path sets
+            # self.timed_out = True and success = False, so it is covered here.
+            if not success:
+                result["error"] = (
+                    self.stderr_data.strip()[:200]
+                    if self.stderr_data and self.stderr_data.strip()
+                    else f"Command failed with return code {self.return_code}"
+                )
+            return result
 
         except Exception as e:
             self.end_time = time.time()
@@ -7229,7 +7264,8 @@ class EnhancedCommandExecutor:
                 "timed_out": False,
                 "partial_results": False,
                 "execution_time": execution_time,
-                "timestamp": datetime.now().isoformat()
+                "timestamp": datetime.now().isoformat(),
+                "error": f"Command execution failed: {str(e)}",
             }
 
 # ============================================================================
@@ -13466,6 +13502,10 @@ def httpx():
 
         if web_server:
             command += " -server"
+
+        ports = params.get("ports", "")
+        if ports:
+            command += f" -ports {shlex.quote(str(ports))}"
 
         if additional_args:
             command += f" {additional_args}"
