@@ -6596,10 +6596,41 @@ class CVEIntelligenceManager:
         """Search for existing exploits from real sources"""
         try:
             logger.info(f"🔎 Searching existing exploits for {cve_id}")
-            
+
             all_exploits = []
             sources_searched = []
-            
+
+            # 0. searchsploit local database — fast, no network required
+            try:
+                import subprocess, json as _json, shlex as _shlex
+                ss_proc = subprocess.run(
+                    ["searchsploit", "--cve", cve_id, "--json"],
+                    capture_output=True, text=True, timeout=15
+                )
+                if ss_proc.returncode == 0 and ss_proc.stdout.strip():
+                    ss_data = _json.loads(ss_proc.stdout)
+                    for item in ss_data.get("RESULTS_EXPLOIT", []):
+                        edb_id = str(item.get("EDB-ID", ""))
+                        all_exploits.append({
+                            "source": "exploit-db",
+                            "exploit_id": f"EDB-{edb_id}",
+                            "title": item.get("Title", "Unknown"),
+                            "description": item.get("Title", ""),
+                            "author": item.get("Author", "Unknown"),
+                            "date_published": item.get("Date", ""),
+                            "type": item.get("Type", "unknown").lower(),
+                            "platform": item.get("Platform", "various").lower(),
+                            "url": f"https://www.exploit-db.com/exploits/{edb_id}" if edb_id else "",
+                            "local_path": item.get("Path", ""),
+                            "verified": True,
+                            "reliability": "GOOD",
+                        })
+                    if all_exploits:
+                        sources_searched.append("exploit-db")
+                        logger.info(f"✅ searchsploit found {len(all_exploits)} local exploit-db entries")
+            except Exception as _ss_err:
+                logger.warning(f"⚠️ searchsploit local search failed: {_ss_err}")
+
             # 1. Search GitHub for PoCs and exploits
             try:
                 logger.info(f"🔍 Searching GitHub for {cve_id} exploits...")
@@ -7973,11 +8004,26 @@ if __name__ == "__main__":
         """Generate intelligent generic exploit based on CVE analysis"""
         cve_id = cve_data.get("cve_id", "")
         description = cve_data.get("description", "")
-        
+        msf_modules = cve_data.get("msf_modules", [])
+        edb_entries = cve_data.get("edb_entries", [])
+
+        msf_block = ""
+        if msf_modules:
+            msf_lines = "\n".join(f"#   use {m}" for m in msf_modules[:3])
+            msf_block = f"\n# Metasploit modules found:\n{msf_lines}"
+
+        edb_block = ""
+        if edb_entries:
+            edb_lines = "\n".join(
+                f"#   {e['id']} - {e['title'][:60]}  ({e['path']})"
+                for e in edb_entries[:3]
+            )
+            edb_block = f"\n# Exploit-DB entries:\n{edb_lines}"
+
         return f'''#!/usr/bin/env python3
 # Generic Exploit for {cve_id}
-# Vulnerability: {description[:150]}...
-# Generated based on CVE analysis
+# Vulnerability: {description[:150]}
+# Generated based on CVE analysis{msf_block}{edb_block}
 
 import requests
 import sys
@@ -15837,19 +15883,38 @@ def exploit_generate():
                 "error": f"Failed to analyze CVE {cve_id}: {cve_analysis.get('error', 'Unknown error')}"
             }), 400
 
-        # Prepare CVE data for exploit generation
+        # Search for existing exploits first so the generator can reference real modules
+        existing_exploits = cve_intelligence.search_existing_exploits(cve_id)
+
+        # Collect found Metasploit module paths to hint the generator
+        msf_modules = [
+            e.get("title", "") for e in existing_exploits.get("exploits", [])
+            if e.get("source") == "metasploit"
+        ]
+        edb_entries = [
+            {"id": e.get("exploit_id", ""), "title": e.get("title", ""), "path": e.get("local_path", "")}
+            for e in existing_exploits.get("exploits", [])
+            if e.get("source") == "exploit-db"
+        ]
+
+        # Prepare CVE data for exploit generation using the real NVD description
+        vuln_details = cve_analysis.get("vulnerability_details", {})
         cve_data = {
             "cve_id": cve_id,
-            "description": f"Vulnerability analysis for {cve_id}",
+            "description": vuln_details.get("description", ""),
             "exploitability_level": cve_analysis.get("exploitability_level", "UNKNOWN"),
-            "exploitability_score": cve_analysis.get("exploitability_score", 0)
+            "exploitability_score": cve_analysis.get("exploitability_score", 0),
+            "severity": cve_analysis.get("severity", "UNKNOWN"),
+            "cvss_score": cve_analysis.get("cvss_score", 0.0),
+            "attack_vector": cve_analysis.get("attack_vector", "UNKNOWN"),
+            "attack_complexity": cve_analysis.get("attack_complexity", "UNKNOWN"),
+            "privileges_required": cve_analysis.get("privileges_required", "UNKNOWN"),
+            "msf_modules": msf_modules,
+            "edb_entries": edb_entries,
         }
 
         # Generate exploit
         exploit_result = exploit_generator.generate_exploit_from_cve(cve_data, target_info)
-
-        # Search for existing exploits for reference
-        existing_exploits = cve_intelligence.search_existing_exploits(cve_id)
 
         result = {
             "success": True,
