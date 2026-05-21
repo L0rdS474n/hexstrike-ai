@@ -112,20 +112,34 @@ graph TD
 
 ### Quick Setup to Run the hexstrike MCPs Server
 
+> **Requirement:** [conda / miniforge3](https://github.com/conda-forge/miniforge) installed.
+
 ```bash
 # 1. Clone the repository
-git clone https://github.com/0x4m4/hexstrike-ai.git
+git clone https://github.com/L0rdS474n/hexstrike-ai.git
 cd hexstrike-ai
 
-# 2. Create virtual environment
-python3 -m venv hexstrike-env
-source hexstrike-env/bin/activate  # Linux/Mac
-# hexstrike-env\Scripts\activate   # Windows
+# 2. Activate git hooks (run once after cloning)
+./scripts/setup-dev.sh
 
-# 3. Install Python dependencies
-pip3 install -r requirements.txt
+# 3. Create the dedicated conda env and install dependencies
+conda env create -f environment.yml
 
+# 4. Start the server via the start script
+./scripts/start-hexstrike-mcp.sh
 ```
+
+#### MCP client configuration
+
+Copy `hexstrike-ai-mcp.json` to `hexstrike-ai-mcp.local.json` (git-ignored) and replace the path:
+
+```bash
+cp hexstrike-ai-mcp.json hexstrike-ai-mcp.local.json
+# Edit hexstrike-ai-mcp.local.json:
+#   Replace /path/to/hexstrike-ai with your actual repo path
+```
+
+Point your MCP client at `hexstrike-ai-mcp.local.json`.
 
 ### Installation and Setting Up Guide for various AI Clients:
 
@@ -669,18 +683,17 @@ We welcome contributions from the cybersecurity and AI community!
 
 ```bash
 # 1. Fork and clone the repository
-git clone https://github.com/0x4m4/hexstrike-ai.git
+git clone https://github.com/L0rdS474n/hexstrike-ai.git
 cd hexstrike-ai
 
-# 2. Create development environment
-python3 -m venv hexstrike-dev
-source hexstrike-dev/bin/activate
+# 2. Activate git hooks (run once)
+./scripts/setup-dev.sh
 
-# 3. Install development dependencies
-pip install -r requirements.txt
+# 3. Create conda env
+conda env create -f environment.yml
 
 # 4. Start development server
-python3 hexstrike_server.py --port 8888 --debug
+$(conda info --base)/envs/hexstrike/bin/python3 hexstrike_server.py --port 8888 --debug
 ```
 
 ### Priority Areas for Contribution
