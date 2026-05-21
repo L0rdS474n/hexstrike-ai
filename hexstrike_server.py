@@ -35,6 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional
 from collections import OrderedDict
+import shlex
 import shutil
 import venv
 import zipfile
@@ -6971,7 +6972,8 @@ class TelemetryCollector:
             "commands_executed": self.stats["commands_executed"],
             "success_rate": f"{success_rate:.1f}%",
             "average_execution_time": f"{avg_execution_time:.2f}s",
-            "system_metrics": self.get_system_metrics()
+            "system_metrics": self.get_system_metrics(),
+            "timestamp": datetime.now().isoformat(),
         }
 
 # Global telemetry collector
@@ -7139,8 +7141,8 @@ class EnhancedCommandExecutor:
                 self.return_code = -1
                 telemetry.record_execution(False, execution_time)
 
-            # Always consider it a success if we have output, even with timeout
-            success = True if self.timed_out and (self.stdout_data or self.stderr_data) else (self.return_code == 0)
+            # Timeout means partial results, never success
+            success = (self.return_code == 0) and not self.timed_out
 
             # Log enhanced final results with summary using ModernVisualEngine
             output_size = len(self.stdout_data) + len(self.stderr_data)
@@ -7175,7 +7177,7 @@ class EnhancedCommandExecutor:
                 "return_code": self.return_code,
                 "success": success,
                 "timed_out": self.timed_out,
-                "partial_results": self.timed_out and (self.stdout_data or self.stderr_data),
+                "partial_results": bool(self.timed_out and bool(self.stdout_data or self.stderr_data)),
                 "execution_time": self.end_time - self.start_time if self.end_time else 0,
                 "timestamp": datetime.now().isoformat()
             }
@@ -7194,7 +7196,7 @@ class EnhancedCommandExecutor:
                 "return_code": -1,
                 "success": False,
                 "timed_out": False,
-                "partial_results": bool(self.stdout_data or self.stderr_data),
+                "partial_results": False,
                 "execution_time": execution_time,
                 "timestamp": datetime.now().isoformat()
             }
@@ -9290,6 +9292,11 @@ def health_check():
         password_tools + binary_tools + forensics_tools + cloud_tools +
         osint_tools + exploitation_tools + api_tools + wireless_tools + additional_tools
     )
+
+    # Tools that require root (or CAP_NET_RAW) to function — will always fail as normal user
+    root_required_tools = {"masscan", "arp-scan", "responder", "tcpdump"}
+    running_as_root = os.geteuid() == 0
+
     tools_status = {}
 
     for tool in all_tools:
@@ -9328,7 +9335,12 @@ def health_check():
         "category_stats": category_stats,
         "cache_stats": cache.get_stats(),
         "telemetry": telemetry.get_stats(),
-        "uptime": time.time() - telemetry.stats["start_time"]
+        "uptime": time.time() - telemetry.stats["start_time"],
+        "running_as_root": running_as_root,
+        "root_required_tools": sorted(root_required_tools),
+        "root_required_unavailable": sorted(
+            t for t in root_required_tools if not running_as_root
+        ),
     })
 
 @app.route("/api/command", methods=["POST"])
@@ -11201,7 +11213,16 @@ def nikto():
             command += f" {additional_args}"
 
         logger.info(f"🔬 Starting Nikto scan: {target}")
-        result = execute_command(command)
+        result = execute_command(command, use_cache=False)
+        # Nikto exits 0 even when the target is unreachable; detect via output
+        stdout = result.get("stdout", "")
+        if result.get("success") and (
+            "0 host(s) tested" in stdout
+            or "ERROR: Cannot open" in stdout
+            or "ERROR: No web server found" in stdout
+            or ("+ No web server found" in stdout)
+        ):
+            result["success"] = False
         logger.info(f"📊 Nikto scan completed for {target}")
         return jsonify(result)
     except Exception as e:
@@ -11737,6 +11758,17 @@ def masscan():
             logger.warning("🎯 Masscan called without target parameter")
             return jsonify({"error": "Target parameter is required"}), 400
 
+        if os.geteuid() != 0:
+            return jsonify({
+                "success": False,
+                "error": "masscan requires root privileges (raw socket access). Run the server as root or use 'sudo masscan'.",
+                "stdout": "",
+                "stderr": "EPERM: masscan needs CAP_NET_RAW / root to open raw sockets.",
+                "return_code": 1,
+                "partial_results": False,
+                "timestamp": datetime.now().isoformat(),
+            }), 403
+
         command = f"masscan {target} -p{ports} --rate={rate}"
 
         if interface:
@@ -12000,6 +12032,15 @@ def arp_scan():
             logger.warning("🎯 arp-scan called without target parameter")
             return jsonify({"error": "Target parameter or local_network flag is required"}), 400
 
+        if os.geteuid() != 0:
+            return jsonify({
+                "success": False,
+                "error": "arp-scan requires root privileges (raw ARP packet access).",
+                "stdout": "", "stderr": "EPERM: arp-scan needs root or CAP_NET_RAW.",
+                "return_code": 1, "partial_results": False,
+                "timestamp": datetime.now().isoformat(),
+            }), 403
+
         command = f"arp-scan -t {timeout} -r {retry}"
 
         if interface:
@@ -12037,6 +12078,15 @@ def responder():
         if not interface:
             logger.warning("🎯 Responder called without interface parameter")
             return jsonify({"error": "Interface parameter is required"}), 400
+
+        if os.geteuid() != 0:
+            return jsonify({
+                "success": False,
+                "error": "responder requires root privileges (raw socket / LLMNR packet access).",
+                "stdout": "", "stderr": "EPERM: responder needs root or CAP_NET_RAW.",
+                "return_code": 1, "partial_results": False,
+                "timestamp": datetime.now().isoformat(),
+            }), 403
 
         command = f"timeout {duration} responder -I {interface}"
 
@@ -13334,7 +13384,8 @@ def httpx():
     """Execute httpx for fast HTTP probing and technology detection"""
     try:
         params = request.json
-        target = params.get("target", "")
+        # Accept both "target" (legacy) and "targets" (MCP client field name)
+        target = params.get("target") or params.get("targets", "")
         probe = params.get("probe", True)
         tech_detect = params.get("tech_detect", False)
         status_code = params.get("status_code", False)
@@ -13348,7 +13399,9 @@ def httpx():
             logger.warning("🌐 httpx called without target parameter")
             return jsonify({"error": "Target parameter is required"}), 400
 
-        command = f"httpx -l {target} -t {threads}"
+        # Feed the target via stdin so httpx receives it regardless of whether
+        # it looks like a URL or a hostname — -l expects a file path, not a URL.
+        command = f"echo {shlex.quote(target)} | httpx -t {threads}"
 
         if probe:
             command += " -probe"
