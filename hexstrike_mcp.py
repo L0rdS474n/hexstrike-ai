@@ -2673,47 +2673,6 @@ def setup_mcp_server(hexstrike_client: HexStrikeClient) -> FastMCP:
         return result
 
     @mcp.tool()
-    def httpx_probe(target: str, probe: bool = True, tech_detect: bool = False,
-                   status_code: bool = False, content_length: bool = False,
-                   title: bool = False, web_server: bool = False, threads: int = 50,
-                   additional_args: str = "") -> Dict[str, Any]:
-        """
-        Execute httpx for fast HTTP probing and technology detection.
-
-        Args:
-            target: Target file or single URL
-            probe: Enable probing
-            tech_detect: Enable technology detection
-            status_code: Show status codes
-            content_length: Show content length
-            title: Show page titles
-            web_server: Show web server
-            threads: Number of threads
-            additional_args: Additional httpx arguments
-
-        Returns:
-            Fast HTTP probing results with technology detection
-        """
-        data = {
-            "target": target,
-            "probe": probe,
-            "tech_detect": tech_detect,
-            "status_code": status_code,
-            "content_length": content_length,
-            "title": title,
-            "web_server": web_server,
-            "threads": threads,
-            "additional_args": additional_args
-        }
-        logger.info(f"🌍 Starting httpx probe: {target}")
-        result = hexstrike_client.safe_post("api/tools/httpx", data)
-        if result.get("success"):
-            logger.info(f"✅ httpx probe completed for {target}")
-        else:
-            logger.error(f"❌ httpx probe failed for {target}")
-        return result
-
-    @mcp.tool()
     def anew_data_processing(input_data: str, output_file: str = "",
                             additional_args: str = "") -> Dict[str, Any]:
         """
@@ -3389,32 +3348,47 @@ def setup_mcp_server(hexstrike_client: HexStrikeClient) -> FastMCP:
         return result
 
     @mcp.tool()
-    def httpx_probe(targets: str = "", target_file: str = "", ports: str = "", methods: str = "GET", status_code: str = "", content_length: bool = False, output_file: str = "", additional_args: str = "") -> Dict[str, Any]:
+    def httpx_probe(
+        target: str,
+        probe: bool = True,
+        tech_detect: bool = False,
+        status_code: bool = False,
+        content_length: bool = False,
+        title: bool = False,
+        web_server: bool = False,
+        ports: str = "",
+        threads: int = 50,
+        additional_args: str = ""
+    ):
         """
         Execute HTTPx for HTTP probing with enhanced logging.
 
         Args:
-            targets: Target URLs or IPs
-            target_file: File containing targets
-            ports: Ports to probe
-            methods: HTTP methods to use
-            status_code: Filter by status code
+            target: Target URL or IP
+            probe: Enable probing
+            tech_detect: Enable technology detection
+            status_code: Show status codes
             content_length: Show content length
-            output_file: Output file path
+            title: Show page titles
+            web_server: Show web server
+            ports: Ports to probe
+            threads: Number of threads
             additional_args: Additional HTTPx arguments
 
         Returns:
             HTTP probing results
         """
         data = {
-            "targets": targets,
-            "target_file": target_file,
-            "ports": ports,
-            "methods": methods,
+            "target": target,
+            "probe": probe,
+            "tech_detect": tech_detect,
             "status_code": status_code,
             "content_length": content_length,
-            "output_file": output_file,
-            "additional_args": additional_args
+            "title": title,
+            "web_server": web_server,
+            "ports": ports,
+            "threads": threads,
+            "additional_args": additional_args,
         }
         logger.info(f"🌐 Starting HTTPx probing")
         result = hexstrike_client.safe_post("api/tools/httpx", data)
@@ -3533,17 +3507,25 @@ def setup_mcp_server(hexstrike_client: HexStrikeClient) -> FastMCP:
         return result
 
     @mcp.tool()
-    def arjun_scan(url: str, method: str = "GET", data: str = "", headers: str = "", timeout: str = "", output_file: str = "", additional_args: str = "") -> Dict[str, Any]:
+    def arjun_scan(
+        url: str,
+        method: str = "GET",
+        wordlist: str = "",
+        delay: int = 0,
+        threads: int = 25,
+        stable: bool = False,
+        additional_args: str = ""
+    ):
         """
         Execute Arjun for parameter discovery with enhanced logging.
 
         Args:
             url: Target URL
             method: HTTP method (GET, POST, etc.)
-            data: POST data for testing
-            headers: Custom headers
-            timeout: Request timeout
-            output_file: Output file path
+            wordlist: Custom wordlist for parameter names
+            delay: Delay between requests in seconds
+            threads: Number of concurrent threads
+            stable: Use stable mode (lower request rate)
             additional_args: Additional Arjun arguments
 
         Returns:
@@ -3552,10 +3534,10 @@ def setup_mcp_server(hexstrike_client: HexStrikeClient) -> FastMCP:
         data = {
             "url": url,
             "method": method,
-            "data": data,
-            "headers": headers,
-            "timeout": timeout,
-            "output_file": output_file,
+            "wordlist": wordlist,
+            "delay": delay,
+            "threads": threads,
+            "stable": stable,
             "additional_args": additional_args
         }
         logger.info(f"🔍 Starting Arjun parameter discovery: {url}")
