@@ -3610,11 +3610,15 @@ class ToolResolver:
                     return cmd_tmpl.replace("{p}", path_probe)
             return self._UNAVAILABLE
 
-        # Generic: check if the first token of fallback_cmd is in PATH
-        if fallback_cmd:
-            first_token = fallback_cmd.split()[0]
-            if shutil.which(first_token):
-                return fallback_cmd
+        # Generic: probe the first token of fallback_cmd, or tool_name
+        # itself when no fallback_cmd was given (the is_available(tool_name)
+        # path). Without this, a one-arg is_available() call would skip the
+        # shutil.which() probe entirely and falsely report every PATH tool
+        # not in _CANDIDATES as unavailable.
+        probe_cmd = fallback_cmd or tool_name
+        first_token = probe_cmd.split()[0]
+        if shutil.which(first_token):
+            return fallback_cmd or tool_name
         return self._UNAVAILABLE
 
 
@@ -10632,6 +10636,9 @@ def nmap():
                 "error": "Target parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("nmap"):
+            return tool_unavailable_response("nmap")
+
         command = f"nmap {scan_type}"
 
         if ports:
@@ -10689,6 +10696,9 @@ def gobuster():
                 "error": f"Invalid mode: {mode}. Must be one of: dir, dns, fuzz, vhost"
             }), 400
 
+        if not tool_resolver.is_available("gobuster"):
+            return tool_unavailable_response("gobuster")
+
         command = f"gobuster {mode} -u {url} -w {wordlist}"
 
         if additional_args:
@@ -10734,6 +10744,9 @@ def nuclei():
             return jsonify({
                 "error": "Target parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("nuclei"):
+            return tool_unavailable_response("nuclei")
 
         command = f"nuclei -u {target}"
 
@@ -10793,6 +10806,9 @@ def prowler():
         # Ensure output directory exists
         Path(output_dir).mkdir(parents=True, exist_ok=True)
 
+        if not tool_resolver.is_available("prowler"):
+            return tool_unavailable_response("prowler")
+
         command = f"prowler {provider}"
 
         if profile:
@@ -10839,6 +10855,9 @@ def trivy():
                 "error": "Target parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("trivy"):
+            return tool_unavailable_response("trivy")
+
         command = f"trivy {scan_type} {target}"
 
         if output_format:
@@ -10884,6 +10903,9 @@ def scout_suite():
         # Ensure report directory exists
         Path(report_dir).mkdir(parents=True, exist_ok=True)
 
+        if not tool_resolver.is_available("scout"):
+            return tool_unavailable_response("scout")
+
         command = f"scout {provider}"
 
         if profile and provider == "aws":
@@ -10923,6 +10945,9 @@ def cloudmapper():
             logger.warning("☁️  CloudMapper called without account parameter")
             return jsonify({"error": "Account parameter is required for most actions"}), 400
 
+        if not tool_resolver.is_available("cloudmapper"):
+            return tool_unavailable_response("cloudmapper")
+
         command = f"cloudmapper {action}"
 
         if account:
@@ -10952,6 +10977,9 @@ def pacu():
         data_services = params.get("data_services", "")
         regions = params.get("regions", "")
         additional_args = params.get("additional_args", "")
+
+        if not tool_resolver.is_available("pacu"):
+            return tool_unavailable_response("pacu")
 
         # Create Pacu command sequence
         commands = []
@@ -11007,6 +11035,9 @@ def kube_hunter():
         report = params.get("report", "json")
         additional_args = params.get("additional_args", "")
 
+        if not tool_resolver.is_available("kube-hunter"):
+            return tool_unavailable_response("kube-hunter")
+
         command = "kube-hunter"
 
         if target:
@@ -11049,6 +11080,9 @@ def kube_bench():
         output_format = params.get("output_format", "json")
         additional_args = params.get("additional_args", "")
 
+        if not tool_resolver.is_available("kube-bench"):
+            return tool_unavailable_response("kube-bench")
+
         command = "kube-bench"
 
         if targets:
@@ -11083,6 +11117,9 @@ def docker_bench_security():
         exclude = params.get("exclude", "")  # Checks to exclude
         output_file = params.get("output_file", "/tmp/docker-bench-results.json")
         additional_args = params.get("additional_args", "")
+
+        if not tool_resolver.is_available("docker-bench-security"):
+            return tool_unavailable_response("docker-bench-security")
 
         command = "docker-bench-security"
 
@@ -11121,6 +11158,9 @@ def clair():
             logger.warning("🐳 Clair called without image parameter")
             return jsonify({"error": "Image parameter is required"}), 400
 
+        if not tool_resolver.is_available("clairctl"):
+            return tool_unavailable_response("clairctl")
+
         # Use clairctl for scanning
         command = f"clairctl analyze {image}"
 
@@ -11151,6 +11191,9 @@ def falco():
         output_format = params.get("output_format", "json")
         duration = params.get("duration", 60)  # seconds
         additional_args = params.get("additional_args", "")
+
+        if not tool_resolver.is_available("falco"):
+            return tool_unavailable_response("falco")
 
         command = f"timeout {duration} falco"
 
@@ -11185,6 +11228,9 @@ def checkov():
         skip_check = params.get("skip_check", "")
         output_format = params.get("output_format", "json")
         additional_args = params.get("additional_args", "")
+
+        if not tool_resolver.is_available("checkov"):
+            return tool_unavailable_response("checkov")
 
         command = f"checkov -d {directory}"
 
@@ -11223,6 +11269,9 @@ def terrascan():
         severity = params.get("severity", "")
         additional_args = params.get("additional_args", "")
 
+        if not tool_resolver.is_available("terrascan"):
+            return tool_unavailable_response("terrascan")
+
         command = f"terrascan scan -t {scan_type} -d {iac_dir}"
 
         if policy_type:
@@ -11260,6 +11309,9 @@ def dirb():
                 "error": "URL parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("dirb"):
+            return tool_unavailable_response("dirb")
+
         command = f"dirb {url} {wordlist}"
 
         if additional_args:
@@ -11288,6 +11340,9 @@ def nikto():
             return jsonify({
                 "error": "Target parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("nikto"):
+            return tool_unavailable_response("nikto")
 
         command = f"nikto -h {target}"
 
@@ -11328,6 +11383,9 @@ def sqlmap():
                 "error": "URL parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("sqlmap"):
+            return tool_unavailable_response("sqlmap")
+
         command = f"sqlmap -u {url} --batch"
 
         if data:
@@ -11359,6 +11417,9 @@ def metasploit():
             return jsonify({
                 "error": "Module parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("msfconsole"):
+            return tool_unavailable_response("msfconsole")
 
         # Create an MSF resource script
         resource_content = f"use {module}\n"
@@ -11415,6 +11476,9 @@ def hydra():
                 "error": "Username/username_file and password/password_file are required"
             }), 400
 
+        if not tool_resolver.is_available("hydra"):
+            return tool_unavailable_response("hydra")
+
         command = f"hydra -t 4"
 
         if username:
@@ -11458,6 +11522,9 @@ def john():
                 "error": "Hash file parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("john"):
+            return tool_unavailable_response("john")
+
         command = f"john"
 
         if format_type:
@@ -11495,6 +11562,9 @@ def wpscan():
                 "error": "URL parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("wpscan"):
+            return tool_unavailable_response("wpscan")
+
         command = f"wpscan --url {url}"
 
         if additional_args:
@@ -11524,6 +11594,9 @@ def enum4linux():
                 "error": "Target parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("enum4linux"):
+            return tool_unavailable_response("enum4linux")
+
         command = f"enum4linux {additional_args} {target}"
 
         logger.info(f"🔍 Starting Enum4linux: {target}")
@@ -11552,6 +11625,9 @@ def ffuf():
             return jsonify({
                 "error": "URL parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("ffuf"):
+            return tool_unavailable_response("ffuf")
 
         command = f"ffuf"
 
@@ -11598,6 +11674,9 @@ def netexec():
                 "error": "Target parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("nxc"):
+            return tool_unavailable_response("nxc")
+
         command = f"nxc {protocol} {target}"
 
         if username:
@@ -11639,6 +11718,9 @@ def amass():
             return jsonify({
                 "error": "Domain parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("amass"):
+            return tool_unavailable_response("amass")
 
         command = f"amass {mode}"
 
@@ -11684,6 +11766,9 @@ def hashcat():
                 "error": "Hash type parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("hashcat"):
+            return tool_unavailable_response("hashcat")
+
         command = f"hashcat -m {hash_type} -a {attack_mode} {hash_file}"
 
         if attack_mode == "0" and wordlist:
@@ -11719,6 +11804,9 @@ def subfinder():
             return jsonify({
                 "error": "Domain parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("subfinder"):
+            return tool_unavailable_response("subfinder")
 
         command = f"subfinder -d {domain}"
 
@@ -11757,6 +11845,9 @@ def smbmap():
             return jsonify({
                 "error": "Target parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("smbmap"):
+            return tool_unavailable_response("smbmap")
 
         command = f"smbmap -H {target}"
 
@@ -11802,6 +11893,9 @@ def rustscan():
         if not target:
             logger.warning("🎯 Rustscan called without target parameter")
             return jsonify({"error": "Target parameter is required"}), 400
+
+        if not tool_resolver.is_available("rustscan"):
+            return tool_unavailable_response("rustscan")
 
         command = f"rustscan -a {target} --ulimit {ulimit} -b {batch_size} -t {timeout}"
 
@@ -11851,6 +11945,9 @@ def masscan():
                 "timestamp": datetime.now().isoformat(),
             }), 403
 
+        if not tool_resolver.is_available("masscan"):
+            return tool_unavailable_response("masscan")
+
         command = f"masscan {target} -p{ports} --rate={rate}"
 
         if interface:
@@ -11895,6 +11992,9 @@ def nmap_advanced():
         if not target:
             logger.warning("🎯 Advanced Nmap called without target parameter")
             return jsonify({"error": "Target parameter is required"}), 400
+
+        if not tool_resolver.is_available("nmap"):
+            return tool_unavailable_response("nmap")
 
         command = f"nmap {scan_type} {target}"
 
@@ -11948,6 +12048,9 @@ def autorecon():
             logger.warning("🎯 AutoRecon called without target parameter")
             return jsonify({"error": "Target parameter is required"}), 400
 
+        if not tool_resolver.is_available("autorecon"):
+            return tool_unavailable_response("autorecon")
+
         command = f"autorecon {target} -o {output_dir} --heartbeat {heartbeat} --timeout {timeout}"
 
         if port_scans != "default":
@@ -11985,6 +12088,9 @@ def enum4linux_ng():
         if not target:
             logger.warning("🎯 Enum4linux-ng called without target parameter")
             return jsonify({"error": "Target parameter is required"}), 400
+
+        if not tool_resolver.is_available("enum4linux-ng"):
+            return tool_unavailable_response("enum4linux-ng")
 
         command = f"enum4linux-ng {target}"
 
@@ -12038,6 +12144,9 @@ def rpcclient():
             logger.warning("🎯 rpcclient called without target parameter")
             return jsonify({"error": "Target parameter is required"}), 400
 
+        if not tool_resolver.is_available("rpcclient"):
+            return tool_unavailable_response("rpcclient")
+
         # Build authentication string
         auth_string = ""
         if username and password:
@@ -12079,6 +12188,9 @@ def nbtscan():
         if not target:
             logger.warning("🎯 nbtscan called without target parameter")
             return jsonify({"error": "Target parameter is required"}), 400
+
+        if not tool_resolver.is_available("nbtscan"):
+            return tool_unavailable_response("nbtscan")
 
         command = f"nbtscan -t {timeout}"
 
@@ -12122,6 +12234,9 @@ def arp_scan():
                 "return_code": 1, "partial_results": False,
                 "timestamp": datetime.now().isoformat(),
             }), 403
+
+        if not tool_resolver.is_available("arp-scan"):
+            return tool_unavailable_response("arp-scan")
 
         command = f"arp-scan -t {timeout} -r {retry}"
 
@@ -12170,6 +12285,9 @@ def responder():
                 "timestamp": datetime.now().isoformat(),
             }), 403
 
+        if not tool_resolver.is_available("responder"):
+            return tool_unavailable_response("responder")
+
         command = f"timeout {duration} responder -I {interface}"
 
         if analyze:
@@ -12217,6 +12335,9 @@ def volatility():
                 "error": "Plugin parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("volatility"):
+            return tool_unavailable_response("volatility")
+
         command = f"volatility -f {memory_file}"
 
         if profile:
@@ -12254,6 +12375,9 @@ def msfvenom():
             return jsonify({
                 "error": "Payload parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("msfvenom"):
+            return tool_unavailable_response("msfvenom")
 
         command = f"msfvenom -p {payload}"
 
@@ -12301,6 +12425,9 @@ def gdb():
             return jsonify({
                 "error": "Binary parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("gdb"):
+            return tool_unavailable_response("gdb")
 
         command = f"gdb {binary}"
 
@@ -12350,6 +12477,9 @@ def radare2():
                 "error": "Binary parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("r2"):
+            return tool_unavailable_response("r2")
+
         if commands:
             temp_script = "/tmp/r2_commands.txt"
             with open(temp_script, "w") as f:
@@ -12393,6 +12523,9 @@ def binwalk():
                 "error": "File path parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("binwalk"):
+            return tool_unavailable_response("binwalk")
+
         command = f"binwalk"
 
         if extract:
@@ -12428,6 +12561,9 @@ def ropgadget():
                 "error": "Binary parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("ROPgadget"):
+            return tool_unavailable_response("ROPgadget")
+
         command = f"ROPgadget --binary {binary}"
 
         if gadget_type:
@@ -12459,6 +12595,9 @@ def checksec():
                 "error": "Binary parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("checksec"):
+            return tool_unavailable_response("checksec")
+
         command = f"checksec --file={binary}"
 
         logger.info(f"🔧 Starting Checksec analysis: {binary}")
@@ -12486,6 +12625,9 @@ def xxd():
             return jsonify({
                 "error": "File path parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("xxd"):
+            return tool_unavailable_response("xxd")
 
         command = f"xxd -s {offset}"
 
@@ -12522,6 +12664,9 @@ def strings():
                 "error": "File path parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("strings"):
+            return tool_unavailable_response("strings")
+
         command = f"strings -n {min_len}"
 
         if additional_args:
@@ -12553,6 +12698,9 @@ def objdump():
             return jsonify({
                 "error": "Binary parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("objdump"):
+            return tool_unavailable_response("objdump")
 
         command = f"objdump"
 
@@ -12596,6 +12744,9 @@ def ghidra():
             logger.warning("🔧 Ghidra called without binary parameter")
             return jsonify({"error": "Binary parameter is required"}), 400
 
+        if not tool_resolver.is_available("analyzeHeadless"):
+            return tool_unavailable_response("analyzeHeadless")
+
         # Create Ghidra project directory
         project_dir = f"/tmp/ghidra_projects/{project_name}"
         os.makedirs(project_dir, exist_ok=True)
@@ -12635,6 +12786,9 @@ def pwntools():
         if not script_content and not target_binary:
             logger.warning("🔧 Pwntools called without script content or target binary")
             return jsonify({"error": "Script content or target binary is required"}), 400
+
+        if not tool_resolver.is_available("python3"):
+            return tool_unavailable_response("python3")
 
         # Create temporary Python script
         script_file = "/tmp/pwntools_exploit.py"
@@ -12708,6 +12862,9 @@ def one_gadget():
             logger.warning("🔧 one_gadget called without libc_path parameter")
             return jsonify({"error": "libc_path parameter is required"}), 400
 
+        if not tool_resolver.is_available("one_gadget"):
+            return tool_unavailable_response("one_gadget")
+
         command = f"one_gadget {libc_path} --level {level}"
 
         if additional_args:
@@ -12738,6 +12895,9 @@ def libc_database():
         if action in ["dump", "download"] and not libc_id:
             logger.warning("🔧 libc-database called without libc_id for dump/download")
             return jsonify({"error": "libc_id parameter is required for dump/download actions"}), 400
+
+        if not tool_resolver.is_available("libc-database"):
+            return tool_unavailable_response("libc-database")
 
         # Navigate to libc-database directory (assuming it's installed)
         base_command = "cd /opt/libc-database 2>/dev/null || cd ~/libc-database 2>/dev/null || echo 'libc-database not found'"
@@ -12776,6 +12936,9 @@ def gdb_peda():
         if not binary and not attach_pid and not core_file:
             logger.warning("🔧 GDB-PEDA called without binary, PID, or core file")
             return jsonify({"error": "Binary, PID, or core file parameter is required"}), 400
+
+        if not tool_resolver.is_available("gdb-peda"):
+            return tool_unavailable_response("gdb-peda")
 
         # Base GDB command with PEDA
         command = "gdb -q"
@@ -12839,6 +13002,9 @@ def angr():
         if not binary:
             logger.warning("🔧 angr called without binary parameter")
             return jsonify({"error": "Binary parameter is required"}), 400
+
+        if not tool_resolver.is_available("python3"):
+            return tool_unavailable_response("python3")
 
         # Create angr script
         script_file = "/tmp/angr_analysis.py"
@@ -12931,6 +13097,9 @@ def ropper():
             logger.warning("🔧 ropper called without binary parameter")
             return jsonify({"error": "Binary parameter is required"}), 400
 
+        if not tool_resolver.is_available("ropper"):
+            return tool_unavailable_response("ropper")
+
         command = f"ropper --file {binary}"
 
         if gadget_type == "rop":
@@ -12977,6 +13146,9 @@ def pwninit():
             logger.warning("🔧 pwninit called without binary parameter")
             return jsonify({"error": "Binary parameter is required"}), 400
 
+        if not tool_resolver.is_available("pwninit"):
+            return tool_unavailable_response("pwninit")
+
         command = f"pwninit --bin {binary}"
 
         if libc:
@@ -13019,6 +13191,9 @@ def feroxbuster():
                 "error": "URL parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("feroxbuster"):
+            return tool_unavailable_response("feroxbuster")
+
         command = f"feroxbuster -u {url} -w {wordlist} -t {threads}"
 
         if additional_args:
@@ -13048,6 +13223,9 @@ def dotdotpwn():
             return jsonify({
                 "error": "Target parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("dotdotpwn"):
+            return tool_unavailable_response("dotdotpwn")
 
         command = f"dotdotpwn -m {module} -h {target}"
 
@@ -13081,6 +13259,9 @@ def xsser():
                 "error": "URL parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("xsser"):
+            return tool_unavailable_response("xsser")
+
         command = f"xsser --url '{url}'"
 
         if params_str:
@@ -13113,6 +13294,9 @@ def wfuzz():
             return jsonify({
                 "error": "URL parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("wfuzz"):
+            return tool_unavailable_response("wfuzz")
 
         command = f"wfuzz -w {wordlist} '{url}'"
 
@@ -13149,6 +13333,9 @@ def dirsearch():
             logger.warning("🌐 Dirsearch called without URL parameter")
             return jsonify({"error": "URL parameter is required"}), 400
 
+        if not tool_resolver.is_available("dirsearch"):
+            return tool_unavailable_response("dirsearch")
+
         command = f"dirsearch -u {url} -e {extensions} -w {wordlist} -t {threads}"
 
         if recursive:
@@ -13180,6 +13367,9 @@ def katana():
         if not url:
             logger.warning("🌐 Katana called without URL parameter")
             return jsonify({"error": "URL parameter is required"}), 400
+
+        if not tool_resolver.is_available("katana"):
+            return tool_unavailable_response("katana")
 
         command = f"katana -u {url} -d {depth}"
 
@@ -13218,6 +13408,9 @@ def gau():
             logger.warning("🌐 Gau called without domain parameter")
             return jsonify({"error": "Domain parameter is required"}), 400
 
+        if not tool_resolver.is_available("gau"):
+            return tool_unavailable_response("gau")
+
         command = f"gau {domain}"
 
         if providers != "wayback,commoncrawl,otx,urlscan":
@@ -13254,6 +13447,9 @@ def waybackurls():
             logger.warning("🌐 Waybackurls called without domain parameter")
             return jsonify({"error": "Domain parameter is required"}), 400
 
+        if not tool_resolver.is_available("waybackurls"):
+            return tool_unavailable_response("waybackurls")
+
         command = f"waybackurls {domain}"
 
         if get_versions:
@@ -13289,6 +13485,9 @@ def arjun():
         if not url:
             logger.warning("🌐 Arjun called without URL parameter")
             return jsonify({"error": "URL parameter is required"}), 400
+
+        if not tool_resolver.is_available("arjun"):
+            return tool_unavailable_response("arjun")
 
         command = f"arjun -u {url} -m {method} -t {threads}"
 
@@ -13327,6 +13526,9 @@ def paramspider():
             logger.warning("🌐 ParamSpider called without domain parameter")
             return jsonify({"error": "Domain parameter is required"}), 400
 
+        if not tool_resolver.is_available("paramspider"):
+            return tool_unavailable_response("paramspider")
+
         command = f"paramspider -d {domain} -l {level}"
 
         if exclude:
@@ -13361,6 +13563,9 @@ def x8():
         if not url:
             logger.warning("🌐 x8 called without URL parameter")
             return jsonify({"error": "URL parameter is required"}), 400
+
+        if not tool_resolver.is_available("x8"):
+            return tool_unavailable_response("x8")
 
         command = f"x8 -u {url} -w {wordlist} -X {method}"
 
@@ -13397,6 +13602,9 @@ def jaeles():
             logger.warning("🌐 Jaeles called without URL parameter")
             return jsonify({"error": "URL parameter is required"}), 400
 
+        if not tool_resolver.is_available("jaeles"):
+            return tool_unavailable_response("jaeles")
+
         command = f"jaeles scan -u {url} -c {threads} --timeout {timeout}"
 
         if signatures:
@@ -13432,6 +13640,9 @@ def dalfox():
         if not url and not pipe_mode:
             logger.warning("🌐 Dalfox called without URL parameter")
             return jsonify({"error": "URL parameter is required"}), 400
+
+        if not tool_resolver.is_available("dalfox"):
+            return tool_unavailable_response("dalfox")
 
         if pipe_mode:
             command = "dalfox pipe"
@@ -13480,6 +13691,9 @@ def httpx():
         if not target:
             logger.warning("🌐 httpx called without target parameter")
             return jsonify({"error": "Target parameter is required"}), 400
+
+        if not tool_resolver.is_available("httpx"):
+            return tool_unavailable_response("httpx")
 
         # Feed the target via stdin so httpx receives it regardless of whether
         # it looks like a URL or a hostname — -l expects a file path, not a URL.
@@ -13531,6 +13745,9 @@ def anew():
             logger.warning("📝 Anew called without input data")
             return jsonify({"error": "Input data is required"}), 400
 
+        if not tool_resolver.is_available("anew"):
+            return tool_unavailable_response("anew")
+
         if output_file:
             command = f"echo '{input_data}' | anew {output_file}"
         else:
@@ -13560,6 +13777,9 @@ def qsreplace():
             logger.warning("🌐 qsreplace called without URLs")
             return jsonify({"error": "URLs parameter is required"}), 400
 
+        if not tool_resolver.is_available("qsreplace"):
+            return tool_unavailable_response("qsreplace")
+
         command = f"echo '{urls}' | qsreplace '{replacement}'"
 
         if additional_args:
@@ -13586,6 +13806,9 @@ def uro():
         if not urls:
             logger.warning("🌐 uro called without URLs")
             return jsonify({"error": "URLs parameter is required"}), 400
+
+        if not tool_resolver.is_available("uro"):
+            return tool_unavailable_response("uro")
 
         command = f"echo '{urls}' | uro"
 
@@ -14672,6 +14895,9 @@ def zap():
                 "error": "Target parameter is required for scans"
             }), 400
 
+        if not tool_resolver.is_available("zaproxy"):
+            return tool_unavailable_response("zaproxy")
+
         if daemon:
             command = f"zaproxy -daemon -host {host} -port {port}"
             if api_key:
@@ -14715,6 +14941,9 @@ def wafw00f():
                 "error": "Target parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("wafw00f"):
+            return tool_unavailable_response("wafw00f")
+
         command = f"wafw00f {target}"
 
         if additional_args:
@@ -14744,6 +14973,9 @@ def fierce():
             return jsonify({
                 "error": "Domain parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("fierce"):
+            return tool_unavailable_response("fierce")
 
         command = f"fierce --domain {domain}"
 
@@ -14778,6 +15010,9 @@ def dnsenum():
             return jsonify({
                 "error": "Domain parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("dnsenum"):
+            return tool_unavailable_response("dnsenum")
 
         command = f"dnsenum {domain}"
 
@@ -15190,6 +15425,9 @@ def api_fuzzer():
                 "error": "Base URL parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("curl"):
+            return tool_unavailable_response("curl")
+
         # Create comprehensive API fuzzing command
         if endpoints:
             # Test specific endpoints
@@ -15213,6 +15451,9 @@ def api_fuzzer():
             })
         else:
             # Discover endpoints using wordlist
+            if not tool_resolver.is_available("ffuf"):
+                return tool_unavailable_response("ffuf")
+
             command = f"ffuf -u {base_url}/FUZZ -w {wordlist} -mc 200,201,202,204,301,302,307,401,403,405 -t 50"
 
             logger.info(f"🔍 Starting API endpoint discovery: {base_url}")
@@ -15246,6 +15487,9 @@ def graphql_scanner():
             return jsonify({
                 "error": "GraphQL endpoint parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("curl"):
+            return tool_unavailable_response("curl")
 
         logger.info(f"🔍 Starting GraphQL security scan: {endpoint}")
 
@@ -15433,6 +15677,9 @@ def jwt_analyzer():
                 none_header = base64.b64encode('{"alg":"none","typ":"JWT"}'.encode()).decode().rstrip('=')
                 none_token = f"{none_header}.{none_token_parts[1]}."
 
+                if not tool_resolver.is_available("curl"):
+                    return tool_unavailable_response("curl")
+
                 command = f"curl -s -H 'Authorization: Bearer {none_token}' '{target_url}'"
                 none_result = execute_command(command, use_cache=False)
 
@@ -15469,6 +15716,9 @@ def api_schema_analyzer():
             return jsonify({
                 "error": "Schema URL parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("curl"):
+            return tool_unavailable_response("curl")
 
         logger.info(f"🔍 Starting API schema analysis: {schema_url}")
 
@@ -15590,6 +15840,9 @@ def volatility3():
                 "error": "Plugin parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("volatility3"):
+            return tool_unavailable_response("volatility3")
+
         command = f"vol.py -f {memory_file} {plugin}"
 
         if output_file:
@@ -15623,6 +15876,9 @@ def foremost():
             return jsonify({
                 "error": "Input file parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("foremost"):
+            return tool_unavailable_response("foremost")
 
         # Ensure output directory exists
         Path(output_dir).mkdir(parents=True, exist_ok=True)
@@ -15665,6 +15921,9 @@ def steghide():
             return jsonify({
                 "error": "Cover file parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("steghide"):
+            return tool_unavailable_response("steghide")
 
         if action == "extract":
             command = f"steghide extract -sf {cover_file}"
@@ -15713,6 +15972,9 @@ def exiftool():
                 "error": "File path parameter is required"
             }), 400
 
+        if not tool_resolver.is_available("exiftool"):
+            return tool_unavailable_response("exiftool")
+
         command = f"exiftool"
 
         if output_format:
@@ -15752,6 +16014,9 @@ def hashpump():
             return jsonify({
                 "error": "Signature, data, key_length, and append_data parameters are required"
             }), 400
+
+        if not tool_resolver.is_available("hashpump"):
+            return tool_unavailable_response("hashpump")
 
         command = f"hashpump -s {signature} -d '{data}' -k {key_length} -a '{append_data}'"
 
@@ -15800,6 +16065,9 @@ def hakrawler():
             return jsonify({
                 "error": "URL parameter is required"
             }), 400
+
+        if not tool_resolver.is_available("hakrawler"):
+            return tool_unavailable_response("hakrawler")
 
         # Build command for standard Kali Linux hakrawler (hakluke version)
         command = f"echo '{url}' | hakrawler -d {depth}"
